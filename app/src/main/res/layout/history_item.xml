@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="vertical"
+    android:padding="12dp"
+    android:background="@android:color/white"
+    android:layout_margin="6dp"
+    android:elevation="4dp">
+
+    <TextView
+        android:id="@+id/text_date"
+        android:text="12 Jan 2025 - 17:35"
+        android:textStyle="bold"
+        android:textColor="#000"
+        android:textSize="14sp"/>
+
+    <TextView
+        android:id="@+id/text_route"
+        android:text="Dari A → B"
+        android:textSize="14sp"
+        android:textColor="#444"/>
+
+    <TextView
+        android:id="@+id/text_info"
+        android:text="Motor · 12.5 Km · Rp 25.000"
+        android:textSize="14sp"
+        android:textColor="#0066cc"
+        android:paddingTop="4dp"/>
+</LinearLayout>

@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">Tarify</string><!-- Pindahkan array ke sini (di dalam resources) -->
+    <string-array name="vehicle_type">
+        <item>Motor</item>
+        <item>Mobil</item>
+    </string-array>
+
+</resources>
