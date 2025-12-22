@@ -1,105 +1,100 @@
 package com.example.tarify
 
-// --- PERBAIKAN 1: Pisahkan baris import ini ---
 import android.app.AlertDialog
 import android.content.Intent
-// ----------------------------------------------
 import android.net.Uri
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.View
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
-import com.example.tarify.database.RideDao
 import com.example.tarify.database.RideDatabase
 import com.example.tarify.database.RideHistory
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.database.FirebaseDatabase
+import kotlinx.coroutines.launch
 import retrofit2.*
 import retrofit2.converter.gson.GsonConverterFactory
 import java.text.SimpleDateFormat
 import java.util.*
-import kotlinx.coroutines.launch
 
 class HomeActivity : AppCompatActivity() {
 
+    // ===== UI =====
     private lateinit var edtFrom: EditText
     private lateinit var edtTo: EditText
     private lateinit var btnCheck: Button
     private lateinit var btnHistory: Button
+    private lateinit var btnLogout: Button
+    private lateinit var spinnerVehicle: Spinner
+    private lateinit var textResult: TextView
+    private lateinit var listSuggestions: ListView
+    private lateinit var webView: WebView
 
-    // Tombol Aplikasi Ojol
     private lateinit var btnGojek: Button
     private lateinit var btnGrab: Button
     private lateinit var btnMaxim: Button
 
-    private lateinit var textResult: TextView
-    private lateinit var listSuggestions: ListView
-    private lateinit var spinnerVehicle: Spinner
-    private lateinit var webView: WebView
+    // ===== API =====
+    private lateinit var photonApi: PhotonApi
+    private lateinit var osrmApi: OsrmApi
 
+    // ===== COORD =====
     private var originLat: Double? = null
     private var originLon: Double? = null
     private var destLat: Double? = null
     private var destLon: Double? = null
 
-    private lateinit var photonApi: PhotonApi
-    private lateinit var osrmApi: OsrmApi
-
-    // Database Reference
-    private lateinit var db: RideDatabase
-    private lateinit var rideDao: RideDao
+    // ===== ROOM =====
+    private val rideDao by lazy {
+        RideDatabase.getDatabase(this).rideDao()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_home)
 
-        // 1. Inisialisasi Database
-        db = RideDatabase.getDatabase(this)
-        rideDao = db.rideDao()
+        // ===== PROTEKSI LOGIN =====
+        if (FirebaseAuth.getInstance().currentUser == null) {
+            startActivity(Intent(this, LoginActivity::class.java))
+            finish()
+            return
+        }
 
-        // 2. Inisialisasi UI View
+        // ===== INIT UI =====
         edtFrom = findViewById(R.id.edt_from)
         edtTo = findViewById(R.id.edt_to)
         btnCheck = findViewById(R.id.btn_check)
         btnHistory = findViewById(R.id.btn_history)
+        btnLogout = findViewById(R.id.btn_logout)
+        spinnerVehicle = findViewById(R.id.spinner_vehicle)
         textResult = findViewById(R.id.textResult)
         listSuggestions = findViewById(R.id.list_suggestions)
-        spinnerVehicle = findViewById(R.id.spinner_vehicle)
         webView = findViewById(R.id.webview)
 
-        // 3. Inisialisasi Tombol Ojol
-        try {
-            btnGojek = findViewById(R.id.btn_open_gojek)
-            btnGrab = findViewById(R.id.btn_open_grab)
-            btnMaxim = findViewById(R.id.btn_open_maxim)
+        btnGojek = findViewById(R.id.btn_open_gojek)
+        btnGrab = findViewById(R.id.btn_open_grab)
+        btnMaxim = findViewById(R.id.btn_open_maxim)
 
-            btnGojek.setOnClickListener { openGojek() }
-            btnGrab.setOnClickListener { openGrab() }
-            btnMaxim.setOnClickListener { openMaxim() }
-        } catch (e: Exception) {
-            // Abaikan error jika tombol belum ada di XML layout
-        }
+        // ===== SPINNER =====
+        spinnerVehicle.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            listOf("Motor", "Mobil")
+        )
 
-        // 4. Listener Tombol History
-        btnHistory.setOnClickListener {
-            startActivity(Intent(this@HomeActivity, HistoryActivity::class.java))
-        }
-
-        // 5. Setup Spinner Kendaraan
-        val vehicles = listOf("Motor", "Mobil")
-        val adapterVehicle =
-            ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, vehicles)
-        spinnerVehicle.adapter = adapterVehicle
-
-        // 6. Setup WebView (Map)
+        // ===== WEBVIEW =====
         webView.settings.javaScriptEnabled = true
         webView.webViewClient = WebViewClient()
         webView.addJavascriptInterface(WebAppInterface(), "Android")
+        webView.clearCache(true)
         webView.loadUrl("file:///android_asset/index.html")
 
-        // 7. Setup API Retrofit
+        // ===== RETROFIT =====
         photonApi = Retrofit.Builder()
             .baseUrl("https://photon.komoot.io/")
             .addConverterFactory(GsonConverterFactory.create())
@@ -112,73 +107,87 @@ class HomeActivity : AppCompatActivity() {
             .build()
             .create(OsrmApi::class.java)
 
-        // 8. Text Watcher
-        edtFrom.addTextChangedListener(locationListener(true))
-        edtTo.addTextChangedListener(locationListener(false))
+        // ===== LISTENER =====
+        edtFrom.addTextChangedListener(locationWatcher(true))
+        edtTo.addTextChangedListener(locationWatcher(false))
 
-        // 9. Listener Tombol Cek Harga
         btnCheck.setOnClickListener {
             if (originLat == null || destLat == null) {
-                textResult.text = "⚠️ Pilih lokasi asal dan tujuan dulu!"
+                textResult.text = "⚠️ Pilih lokasi asal dan tujuan"
                 return@setOnClickListener
             }
             calculateCost()
         }
+
+        btnHistory.setOnClickListener {
+            startActivity(Intent(this, HistoryActivity::class.java))
+        }
+
+        btnLogout.setOnClickListener {
+            FirebaseAuth.getInstance().signOut()
+            startActivity(Intent(this, LoginActivity::class.java))
+            finish()
+        }
+
+        btnGojek.setOnClickListener { openApp("com.gojek.app") }
+        btnGrab.setOnClickListener { openApp("com.grabtaxi.passenger") }
+        btnMaxim.setOnClickListener { openApp("com.taxsee.taxsee") }
     }
 
+    // ===== SEARCH LOCATION =====
     private fun searchLocation(query: String, isFrom: Boolean) {
         photonApi.searchLocation(query).enqueue(object : Callback<PhotonResponse> {
-            override fun onResponse(call: Call<PhotonResponse>, response: Response<PhotonResponse>) {
+            override fun onResponse(
+                call: Call<PhotonResponse>,
+                response: Response<PhotonResponse>
+            ) {
                 val places = response.body()?.features ?: return
-                val names = places.map { it.properties.name ?: "Lokasi tidak diketahui" }
+                val names = places.map { it.properties.name ?: "Lokasi" }
 
-                val adapter = ArrayAdapter(this@HomeActivity, android.R.layout.simple_list_item_1, names)
-                listSuggestions.adapter = adapter
-                listSuggestions.visibility = android.view.View.VISIBLE
+                listSuggestions.adapter =
+                    ArrayAdapter(this@HomeActivity, android.R.layout.simple_list_item_1, names)
+                listSuggestions.visibility = View.VISIBLE
 
                 listSuggestions.setOnItemClickListener { _, _, pos, _ ->
-                    val coords = places[pos].geometry.coordinates
+                    val c = places[pos].geometry.coordinates
                     if (isFrom) {
                         edtFrom.setText(names[pos])
-                        originLon = coords[0]
-                        originLat = coords[1]
-                        webView.evaluateJavascript("setOriginMarker(${coords[1]}, ${coords[0]})", null)
+                        originLon = c[0]; originLat = c[1]
+                        webView.evaluateJavascript("setOriginMarker(${c[1]}, ${c[0]})", null)
                     } else {
                         edtTo.setText(names[pos])
-                        destLon = coords[0]
-                        destLat = coords[1]
-                        webView.evaluateJavascript("setDestinationMarker(${coords[1]}, ${coords[0]})", null)
+                        destLon = c[0]; destLat = c[1]
+                        webView.evaluateJavascript("setDestinationMarker(${c[1]}, ${c[0]})", null)
                     }
-                    listSuggestions.adapter = null
-                    listSuggestions.visibility = android.view.View.GONE
+                    listSuggestions.visibility = View.GONE
                 }
             }
+
             override fun onFailure(call: Call<PhotonResponse>, t: Throwable) {
-                textResult.text = "❌ Error: ${t.message}"
+                textResult.text = "❌ ${t.message}"
             }
         })
     }
 
+    // ===== HITUNG TARIF (VERSI LENGKAP) =====
     private fun calculateCost() {
         osrmApi.getRoute(originLon!!, originLat!!, destLon!!, destLat!!)
             .enqueue(object : Callback<OsrmResponse> {
-
                 override fun onResponse(call: Call<OsrmResponse>, response: Response<OsrmResponse>) {
-
-                    val route = response.body()?.routes?.getOrNull(0)
-                    val distanceKm = (route?.distance ?: 0.0) / 1000
+                    val route = response.body()?.routes?.firstOrNull() ?: return
+                    val distanceKm = route.distance / 1000
                     val vehicle = spinnerVehicle.selectedItem.toString()
 
-                    // --- LOGIKA HARGA TARIFY (Rumus Anda) ---
+                    // 1. Hitung tarif dasar "Tarify"
                     val pricePerKm = if (vehicle == "Motor") 2000 else 4000
-                    val totalPrice = distanceKm * pricePerKm
+                    val totalPrice = (distanceKm * pricePerKm).toInt()
 
-                    // --- LOGIKA ESTIMASI OJOL LAIN (Simulasi) ---
+                    // 2. Hitung estimasi untuk Gojek, Grab, dan Maxim
                     val gojekPrice = if (vehicle == "Motor") (11000 + (distanceKm * 2500)).toInt() else (20000 + (distanceKm * 4500)).toInt()
                     val grabPrice = if (vehicle == "Motor") (12000 + (distanceKm * 2600)).toInt() else (22000 + (distanceKm * 4600)).toInt()
                     val maximPrice = if (vehicle == "Motor") (9000 + (distanceKm * 2100)).toInt() else (15000 + (distanceKm * 3500)).toInt()
 
-                    // Cari yang termurah
+                    // 3. Buat daftar harga untuk dicari yang termurah
                     val prices = mapOf(
                         "Maxim" to maximPrice,
                         "Gojek" to gojekPrice,
@@ -186,107 +195,89 @@ class HomeActivity : AppCompatActivity() {
                     )
                     val cheapest = prices.minByOrNull { it.value }
 
-                    // Tampilkan Hasil
+                    // 4. Tampilkan SEMUA hasil perhitungan ke textResult
                     textResult.text = """
                         📍 Jarak: ${"%.2f".format(distanceKm)} km
                         
-                        💰 Tarif Tarify: Rp ${totalPrice.toInt()}
+                        💰 Tarif Tarify: ${formatPrice(totalPrice)}
                         
                         📊 Perbandingan Estimasi:
-                        🟡 Maxim: Rp $maximPrice
-                        🟢 Gojek: Rp $gojekPrice
-                        ⚪ Grab: Rp $grabPrice
+                        🟡 Maxim: ${formatPrice(maximPrice)}
+                        🟢 Gojek: ${formatPrice(gojekPrice)}
+                        ⚪ Grab: ${formatPrice(grabPrice)}
                         
                         💡 Saran:
-                        Pesan lewat ${cheapest?.key} karena paling murah (Rp ${cheapest?.value})
+                        Pesan lewat ${cheapest?.key} karena paling murah (${formatPrice(cheapest?.value ?: 0)})
                     """.trimIndent()
 
-                    // Simpan ke database
+                    // Simpan ke Room
                     lifecycleScope.launch {
                         rideDao.insertRide(
                             RideHistory(
-                                date = SimpleDateFormat(
-                                    "dd MMM yyyy HH:mm",
-                                    Locale.getDefault()
-                                ).format(Date()),
+                                date = SimpleDateFormat("dd MMM yyyy HH:mm", Locale.getDefault()).format(Date()),
                                 origin = edtFrom.text.toString(),
                                 destination = edtTo.text.toString(),
                                 distanceKm = distanceKm,
-                                price = totalPrice,
+                                price = totalPrice.toDouble(),
                                 vehicleType = vehicle
                             )
                         )
-                        Toast.makeText(this@HomeActivity, "Riwayat tersimpan!", Toast.LENGTH_SHORT).show()
                     }
+
+                    // Simpan ke Firebase
+                    saveToFirebase(distanceKm, totalPrice, vehicle)
                 }
 
                 override fun onFailure(call: Call<OsrmResponse>, t: Throwable) {
-                    textResult.text = "❌ Gagal hitung jarak!"
+                    textResult.text = "❌ Gagal hitung jarak"
                 }
             })
     }
 
-    // --- FUNGSI DEEP LINK / BUKA APLIKASI ---
+    // ===== FIREBASE =====
+    private fun saveToFirebase(distanceKm: Double, price: Int, vehicle: String) {
+        val uid = FirebaseAuth.getInstance().currentUser!!.uid
+        val ref = FirebaseDatabase.getInstance()
+            .getReference("users")
+            .child(uid)
+            .child("riwayat")
 
-    // Fungsi untuk membuka Gojek
-    private fun openGojek() {
-        try {
-            val intent = Intent(Intent.ACTION_VIEW)
-            intent.data = Uri.parse("gojek://goride")
-            intent.setPackage("com.gojek.app")
-            startActivity(intent)
-        } catch (e: Exception) {
-            openAppNormal("com.gojek.app")
-        }
+        ref.push().setValue(
+            mapOf(
+                "asal" to edtFrom.text.toString(),
+                "tujuan" to edtTo.text.toString(),
+                "jarak" to distanceKm,
+                "harga" to price,
+                "kendaraan" to vehicle,
+                "time" to System.currentTimeMillis()
+            )
+        )
     }
 
-    // Fungsi untuk membuka Grab
-    private fun openGrab() {
-        try {
-            val intent = Intent(Intent.ACTION_VIEW)
-            intent.data = Uri.parse("grab://open?screenType=GRAB")
-            intent.setPackage("com.grabtaxi.passenger")
-            startActivity(intent)
-        } catch (e: Exception) {
-            openAppNormal("com.grabtaxi.passenger")
-        }
+    // ===== UTIL =====
+    private fun formatPrice(v: Int): String {
+        val priceAsDouble = v.toDouble()
+        val formattedString = String.format(Locale.GERMANY, "%,.2f", priceAsDouble)
+        return "Rp " + formattedString.replace('.', ',')
     }
 
-    // Fungsi untuk membuka Maxim
-    private fun openMaxim() {
+    private fun openApp(pkg: String) {
         try {
-            val uri = Uri.parse("taxsee://")
-            val intent = Intent(Intent.ACTION_VIEW, uri)
-            intent.setPackage("com.taxsee.taxsee")
-            startActivity(intent)
+            startActivity(packageManager.getLaunchIntentForPackage(pkg))
         } catch (e: Exception) {
-            openAppNormal("com.taxsee.taxsee")
-        }
-    }
-
-    // Fungsi Cadangan
-    private fun openAppNormal(packageName: String) {
-        try {
-            val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
-            if (launchIntent != null) {
-                startActivity(launchIntent)
-            } else {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$packageName")))
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")))
+            } catch (anfe: android.content.ActivityNotFoundException) {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg")))
             }
-        } catch (e: Exception) {
-            Toast.makeText(this, "Aplikasi tidak ditemukan", Toast.LENGTH_SHORT).show()
         }
     }
 
-    private fun locationListener(isFrom: Boolean): TextWatcher {
-        return object : TextWatcher {
-            override fun afterTextChanged(p0: Editable?) {}
-            override fun beforeTextChanged(p0: CharSequence?, p1: Int, p2: Int, p3: Int) {}
-            override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) {
-                if (text != null && text.length > 3) {
-                    searchLocation(text.toString(), isFrom)
-                }
-            }
+    private fun locationWatcher(isFrom: Boolean) = object : TextWatcher {
+        override fun afterTextChanged(s: Editable?) {}
+        override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {
+            if (s != null && s.length > 3) searchLocation(s.toString(), isFrom)
         }
     }
 
@@ -294,21 +285,16 @@ class HomeActivity : AppCompatActivity() {
         @android.webkit.JavascriptInterface
         fun onMapClick(lat: Double, lon: Double) {
             runOnUiThread {
-                val pilihan = arrayOf("Set sebagai Asal", "Set sebagai Tujuan")
-
-                // --- PERBAIKAN 2: Gunakan android.app.AlertDialog, bukan Compose ---
                 AlertDialog.Builder(this@HomeActivity)
                     .setTitle("Pilih Lokasi")
-                    .setItems(pilihan) { _, which ->
-                        if (which == 0) {
-                            edtFrom.setText("Koordinat: $lat,$lon")
-                            originLat = lat
-                            originLon = lon
+                    .setItems(arrayOf("Set Asal", "Set Tujuan")) { _, i ->
+                        if (i == 0) {
+                            originLat = lat; originLon = lon
+                            edtFrom.setText("Koordinat: $lat, $lon")
                             webView.evaluateJavascript("setOriginMarker($lat, $lon)", null)
                         } else {
-                            edtTo.setText("Koordinat: $lat,$lon")
-                            destLat = lat
-                            destLon = lon
+                            destLat = lat; destLon = lon
+                            edtTo.setText("Koordinat: $lat, $lon")
                             webView.evaluateJavascript("setDestinationMarker($lat, $lon)", null)
                         }
                     }.show()

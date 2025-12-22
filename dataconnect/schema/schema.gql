@@ -1,0 +1,49 @@
+type User @table {
+  displayName: String!
+  email: String!
+  createdAt: Timestamp!
+  photoUrl: String
+  bio: String
+}
+
+type Event @table {
+  title: String!
+  description: String!
+  startTime: Timestamp!
+  endTime: Timestamp!
+  location: String!
+  createdAt: Timestamp!
+  organizer: User
+  imageUrl: String
+  category: String
+  capacity: Int
+}
+
+type TicketType @table {
+  name: String!
+  price: Float!
+  quantity: Int!
+  createdAt: Timestamp!
+  event: Event
+  description: String
+  salesStart: Timestamp
+  salesEnd: Timestamp
+}
+
+type TicketPurchase @table {
+  purchaseDate: Timestamp!
+  quantity: Int!
+  totalPrice: Float!
+  status: String!
+  attendee: User
+  ticketType: TicketType
+  confirmationCode: String
+}
+
+type Attendee @table {
+  status: String!
+  createdAt: Timestamp!
+  user: User
+  event: Event
+  notes: String
+}

@@ -1,7 +1,6 @@
-
 [versions]
-agp = "8.13.1" # Versi plugin Android yang stabil
-kotlin = "1.9.0" # Versi Kotlin yang stabil dan kompatibel
+agp = "8.13.2" # Versi plugin Android yang stabil
+kotlin = "1.9.23" # PIN: Kotlin 1.9.23 for compatibility with existing classpath/plugins
 coreKtx = "1.13.1" # Versi stabil (mendukung API 34)
 junit = "4.13.2"
 junitVersion = "1.1.5"
@@ -9,7 +8,9 @@ espressoCore = "3.5.1"
 lifecycleRuntimeKtx = "2.8.0" # Versi stabil
 activityCompose = "1.9.0" # Versi stabil
 composeBom = "2024.05.00" # Versi BOM stabil
-roomKtx = "2.6.1" # Versi stabil (PENTING: ini memperbaiki konflik Room sebelumnya)
+roomKtx = "2.6.1"
+googleGmsGoogleServices = "4.4.4"
+firebaseDatabase = "22.0.1" # Versi stabil (PENTING: ini memperbaiki konflik Room sebelumnya)
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -31,8 +32,10 @@ androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = 
 # Tambahan penting untuk Room Compiler agar sesuai dengan versi di atas
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "roomKtx" }
 androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "roomKtx" }
+firebase-database = { group = "com.google.firebase", name = "firebase-database", version.ref = "firebaseDatabase" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+google-gms-google-services = { id = "com.google.gms.google-services", version.ref = "googleGmsGoogleServices" }

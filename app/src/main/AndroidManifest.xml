@@ -2,8 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- INTERNET untuk Firebase, API, WebView -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Query package ojol -->
     <queries>
         <package android:name="com.gojek.app" />
         <package android:name="com.grabtaxi.passenger" />
@@ -21,7 +23,7 @@
         android:theme="@style/Theme.MaterialComponents.DayNight.NoActionBar"
         tools:targetApi="31">
 
-        <!-- Splash Activity tetap sebagai LAUNCHER -->
+        <!-- SPLASH (LAUNCHER) -->
         <activity
             android:name=".SplashActivity"
             android:exported="true"
@@ -32,10 +34,26 @@
             </intent-filter>
         </activity>
 
-        <!-- Activity lainnya -->
-        <activity android:name=".HomeActivity" android:exported="false" />
-        <activity android:name=".OrderActivity" />
-        <activity android:name=".HistoryActivity" android:exported="false" />
+        <!-- LOGIN -->
+        <activity
+            android:name=".LoginActivity"
+            android:exported="false"
+            android:theme="@style/Theme.MaterialComponents.DayNight.NoActionBar" />
+
+        <!-- HOME -->
+        <activity
+            android:name=".HomeActivity"
+            android:exported="false" />
+
+        <!-- HISTORY -->
+        <activity
+            android:name=".HistoryActivity"
+            android:exported="false" />
+
+        <!-- ORDER -->
+        <activity
+            android:name=".OrderActivity"
+            android:exported="false" />
 
     </application>
 

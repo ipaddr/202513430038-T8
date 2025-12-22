@@ -8,4 +8,3 @@ interface PhotonApi {
     @GET("api/")
     fun searchLocation(@Query("q") query: String): Call<PhotonResponse>
 }
-
